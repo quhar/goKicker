@@ -8,10 +8,11 @@ import (
 )
 
 var (
-	path = flag.String("path", "/srv/www/goKicker.db", "Path to bolt databse")
+	path   = flag.String("path", "/srv/www/goKicker.db", "Path to bolt databse")
+	socket = flag.String("socket", "/tmp/goKicker.sock", "Path to UNIX socket file")
 )
 
 func main() {
 	flag.Parse()
-	log.Fatalf(kicker.Start(*path).Error())
+	log.Fatalf(kicker.Start(*path, *socket).Error())
 }

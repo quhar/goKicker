@@ -93,7 +93,7 @@ func (s *Server) Close() {
 	s.db.Close()
 }
 
-func Start(path string) error {
+func Start(path, socket string) error {
 	s, err := New(path)
 	if err != nil {
 		return err
@@ -103,7 +103,7 @@ func Start(path string) error {
 	pb.RegisterKickerServer(g, s)
 
 	// HTTP listener
-	lh, err := net.Listen("tcp", ":8976")
+	lh, err := net.Listen("unix", socket)
 	if err != nil {
 		return err
 	}
