@@ -1,6 +1,7 @@
 package kicker
 
 import (
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -38,14 +39,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		path = path[1:]
 	}
 	elems := strings.SplitN(path, "/", 2)
-	e, err := s.db.GetAndRecord(elems[0])
+	key := strings.ToLower(elems[0])
+	e, err := s.db.GetAndRecord(key)
 	switch c := status.Code(err); c {
 	case codes.OK:
 	case codes.NotFound:
 		http.Error(w, "key not found", 404)
 		return
 	default:
-		log.Printf("got error while trying to read entry %q; %v", elems[0], err)
+		log.Printf("got error while trying to read entry %q; %v", key, err)
 		http.Error(w, "something went wrong", 500)
 		return
 	}
@@ -54,7 +56,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		v += "/"
 	}
 	ret := v + strings.Join(elems[1:], "") + r.URL.RawQuery
-	log.Printf("For %q got %q", elems[0], v)
+	log.Printf("For %q got %q", key, v)
 	http.Redirect(w, r, ret, 301)
 }
 
@@ -93,7 +95,7 @@ func (s *Server) Close() {
 	s.db.Close()
 }
 
-func Start(path, socket string) error {
+func Start(path string, portGRPC, portHTTP int) error {
 	s, err := New(path)
 	if err != nil {
 		return err
@@ -103,13 +105,13 @@ func Start(path, socket string) error {
 	pb.RegisterKickerServer(g, s)
 
 	// HTTP listener
-	lh, err := net.Listen("unix", socket)
+	lh, err := net.Listen("tcp", fmt.Sprintf(":%d", portHTTP))
 	if err != nil {
 		return err
 	}
 	defer lh.Close()
 	// GRPC listener
-	lg, err := net.Listen("tcp", ":8977")
+	lg, err := net.Listen("tcp", fmt.Sprintf(":%d", portGRPC))
 	if err != nil {
 		return err
 	}
