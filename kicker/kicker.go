@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"golang.org/x/net/context"
 
@@ -14,21 +15,34 @@ import (
 	"google.golang.org/grpc/status"
 
 	"kucharczyk.im/goKicker/database"
+	"kucharczyk.im/goKicker/database/bdb"
+	"kucharczyk.im/goKicker/database/fdb"
 	pb "kucharczyk.im/goKicker/proto"
 )
 
 var bucket = []byte("urls")
 
 type Server struct {
-	db *database.DB
+	db database.DB
 }
 
-func New(path string) (*Server, error) {
-	db, err := database.New(path)
+func New(path string, fstore bool) (*Server, error) {
+	var (
+		db  database.DB
+		err error
+	)
+	if fstore {
+		db, err = fdb.New(path)
+	} else {
+		db, err = bdb.New(path)
+	}
 	return &Server{db: db}, err
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	t0 := time.Now()
+	defer logProctTime("HTTP GET", t0)
+	log.Printf("Processing HTTP GET request for %q", r.URL.Path)
 	// Set our NoCache headers
 	for k, v := range noCacheHeaders {
 		w.Header().Set(k, v)
@@ -40,7 +54,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	elems := strings.SplitN(path, "/", 2)
 	key := strings.ToLower(elems[0])
-	e, err := s.db.GetAndRecord(key)
+	e, err := s.db.GetAndRecord(r.Context(), key)
 	switch c := status.Code(err); c {
 	case codes.OK:
 	case codes.NotFound:
@@ -61,7 +75,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, error) {
-	ent, err := s.db.Get(req.GetName())
+	t0 := time.Now()
+	defer logProctTime("GRPC Get", t0)
+	log.Printf("Processing GRPC Get request for %q", req.GetName())
+	ent, err := s.db.Get(ctx, req.GetName())
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +88,10 @@ func (s *Server) Get(ctx context.Context, req *pb.GetRequest) (*pb.GetResponse, 
 }
 
 func (s *Server) List(ctx context.Context, req *pb.ListRequest) (*pb.ListResponse, error) {
-	ents, err := s.db.List(req.GetPrefix())
+	t0 := time.Now()
+	defer logProctTime("GRPC List", t0)
+	log.Print("Processing GRPC List request")
+	ents, err := s.db.List(ctx, req.GetPrefix())
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +99,10 @@ func (s *Server) List(ctx context.Context, req *pb.ListRequest) (*pb.ListRespons
 }
 
 func (s *Server) Add(ctx context.Context, req *pb.AddRequest) (*pb.AddResponse, error) {
-	ent, err := s.db.Add(&pb.Entry{
+	t0 := time.Now()
+	defer logProctTime("GRPC Add", t0)
+	log.Printf("Processing GRPC Add request for %q", req.GetName())
+	ent, err := s.db.Add(ctx, &pb.Entry{
 		Name: req.GetName(),
 		Url:  req.GetUrl(),
 	})
@@ -95,32 +118,38 @@ func (s *Server) Close() {
 	s.db.Close()
 }
 
-func Start(path string, portGRPC, portHTTP int) error {
-	s, err := New(path)
+func Start(path string, portGRPC, portHTTP int, fstore bool) error {
+	s, err := New(path, fstore)
 	if err != nil {
 		return err
 	}
+	log.Print("Created server")
 	defer s.Close()
-	g := grpc.NewServer()
-	pb.RegisterKickerServer(g, s)
 
 	// HTTP listener
 	lh, err := net.Listen("tcp", fmt.Sprintf(":%d", portHTTP))
 	if err != nil {
 		return err
 	}
+	log.Print("Started HTTP server")
 	defer lh.Close()
 	// GRPC listener
-	lg, err := net.Listen("tcp", fmt.Sprintf(":%d", portGRPC))
-	if err != nil {
-		return err
-	}
-	defer lg.Close()
-	go func() {
-		if err := g.Serve(lg); err != nil {
-			log.Fatalf("failed to start GRPC listener: %v", err)
+	if !fstore {
+		g := grpc.NewServer()
+		pb.RegisterKickerServer(g, s)
+		lg, err := net.Listen("tcp", fmt.Sprintf(":%d", portGRPC))
+		if err != nil {
+			return err
 		}
-	}()
+		log.Print("Started GRPC server")
+		defer lg.Close()
+		go func() {
+			if err := g.Serve(lg); err != nil {
+				log.Fatalf("failed to start GRPC listener: %v", err)
+			}
+		}()
+	}
+	log.Print("Serving")
 	return http.Serve(lh, s)
 }
 
@@ -128,4 +157,8 @@ var noCacheHeaders = map[string]string{
 	"Cache-Control":   "no-cache, private, max-age=0",
 	"Pragma":          "no-cache",
 	"X-Accel-Expires": "0",
+}
+
+func logProctTime(f string, t time.Time) {
+	log.Printf("Finished processing %q request in %v", f, time.Since(t))
 }

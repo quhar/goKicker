@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -9,15 +9,20 @@ import (
 	"github.com/golang/protobuf/ptypes"
 	"github.com/olekukonko/tablewriter"
 	"github.com/spf13/cobra"
-	"google.golang.org/grpc"
 
 	pb "kucharczyk.im/goKicker/proto"
 )
 
 var (
-	address string
-	raw     bool
+	raw    bool
+	Runner runner
 )
+
+type runner interface {
+	List(context.Context, string) ([]*pb.Entry, error)
+	Add(context.Context, string, string) (*pb.Entry, error)
+	Get(context.Context, string) (*pb.Entry, error)
+}
 
 var RootCmd = &cobra.Command{
 	Use:   "kicker",
@@ -28,25 +33,23 @@ var listCmd = &cobra.Command{
 	Use:   "list [prefix]",
 	Short: "Displays all entires matching prefix",
 	Run: func(cmd *cobra.Command, args []string) {
-		c := Connect()
 		ctx := context.Background()
 		var prefix string
 		if len(args) > 0 {
 			prefix = args[0]
 		}
-		req := &pb.ListRequest{
-			Prefix: prefix,
-		}
-		resp, err := c.List(ctx, req)
+		resp, err := Runner.List(ctx, prefix)
 		if err != nil {
 			fmt.Println("Failed to query entries: ", err)
 			os.Exit(1)
 		}
 		if raw {
-			fmt.Println(proto.MarshalTextString(resp))
+			for _, r := range resp {
+				fmt.Println(proto.MarshalTextString(r))
+			}
 			return
 		}
-		displayEntries(resp.GetEntries())
+		displayEntries(resp)
 	},
 }
 
@@ -55,13 +58,8 @@ var addCmd = &cobra.Command{
 	Short: "Adds url to the entries",
 	Args:  cobra.MinimumNArgs(2),
 	Run: func(cmd *cobra.Command, args []string) {
-		c := Connect()
 		ctx := context.Background()
-		req := &pb.AddRequest{
-			Name: args[0],
-			Url:  args[1],
-		}
-		resp, err := c.Add(ctx, req)
+		resp, err := Runner.Add(ctx, args[0], args[1])
 		if err != nil {
 			fmt.Println("Failed to add entries: ", err)
 			os.Exit(1)
@@ -70,7 +68,7 @@ var addCmd = &cobra.Command{
 			fmt.Println(proto.MarshalTextString(resp))
 			return
 		}
-		displayEntries([]*pb.Entry{resp.GetEntry()})
+		displayEntries([]*pb.Entry{resp})
 	},
 }
 
@@ -79,12 +77,8 @@ var getCmd = &cobra.Command{
 	Short: "Displays entry with provided name",
 	Args:  cobra.MinimumNArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
-		c := Connect()
 		ctx := context.Background()
-		req := &pb.GetRequest{
-			Name: args[0],
-		}
-		resp, err := c.Get(ctx, req)
+		resp, err := Runner.Get(ctx, args[0])
 		if err != nil {
 			fmt.Println("Failed to query entries: ", err)
 			os.Exit(1)
@@ -93,27 +87,16 @@ var getCmd = &cobra.Command{
 			fmt.Println(proto.MarshalTextString(resp))
 			return
 		}
-		displayEntries([]*pb.Entry{resp.GetEntry()})
+		displayEntries([]*pb.Entry{resp})
 	},
 }
 
 func init() {
-	RootCmd.PersistentFlags().StringVarP(&address, "address", "a", "localhost:8977", "Address of Kicker GRPC service")
-
 	RootCmd.PersistentFlags().BoolVarP(&raw, "raw", "r", false, "Show raw proto results")
 
 	RootCmd.AddCommand(listCmd)
 	RootCmd.AddCommand(addCmd)
 	RootCmd.AddCommand(getCmd)
-}
-
-func Connect() pb.KickerClient {
-	conn, err := grpc.Dial(address, grpc.WithInsecure())
-	if err != nil {
-		fmt.Println("Failed to connect to Whiskers service: ", err)
-		os.Exit(1)
-	}
-	return pb.NewKickerClient(conn)
 }
 
 var header = []string{"Name", "URL", "Use count", "Last used"}
@@ -140,11 +123,4 @@ func displayEntries(ents []*pb.Entry) {
 	table.AppendBulk(values)
 	table.Render()
 
-}
-
-func main() {
-	if err := RootCmd.Execute(); err != nil {
-		fmt.Println(err)
-		os.Exit(1)
-	}
 }

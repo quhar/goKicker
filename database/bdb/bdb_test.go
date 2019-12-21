@@ -1,6 +1,7 @@
-package database
+package bdb
 
 import (
+	"context"
 	"io/ioutil"
 	"os"
 	"testing"
@@ -11,7 +12,7 @@ import (
 	pb "kucharczyk.im/goKicker/proto"
 )
 
-func testDB(t *testing.T) *DB {
+func testDB(t *testing.T) *bDB {
 	f, err := ioutil.TempFile("", "goKicker-")
 	if err != nil {
 		t.Fatalf("Failed to create temp file: %v", err)
@@ -24,7 +25,7 @@ func testDB(t *testing.T) *DB {
 	return db
 }
 
-func closeDB(d *DB) {
+func closeDB(d *bDB) {
 	p := d.db.Path()
 	d.Close()
 	if p != "" {
@@ -46,17 +47,18 @@ var fakeEntries = []*pb.Entry{
 func TestGet(t *testing.T) {
 	d := testDB(t)
 	defer closeDB(d)
+	ctx := context.Background()
 
-	e1, err := d.Add(fakeEntries[0])
+	e1, err := d.Add(ctx, fakeEntries[0])
 	if err != nil {
 		t.Errorf("Failed to add entry %v: %v", fakeEntries[0], err)
 	}
-	e2, err := d.Add(fakeEntries[1])
+	e2, err := d.Add(ctx, fakeEntries[1])
 	if err != nil {
 		t.Errorf("Failed to add entry %v: %v", fakeEntries[1], err)
 	}
 
-	l, err := d.List("")
+	l, err := d.List(ctx, "")
 	if err != nil {
 		t.Errorf("failed to get all entries: %v", err)
 	}
@@ -70,7 +72,7 @@ func TestGet(t *testing.T) {
 		t.Errorf("unexpected entry 2: %s", pretty.Compare(e2, l[1]))
 	}
 
-	l, err = d.List("ent")
+	l, err = d.List(ctx, "ent")
 	if err != nil {
 		t.Errorf("failed to get all entries: %v", err)
 	}
@@ -81,12 +83,12 @@ func TestGet(t *testing.T) {
 		t.Errorf("unexpected entry 1: %s", pretty.Compare(e1, l[0]))
 	}
 
-	_, err = d.GetAndRecord(e1.GetName())
+	_, err = d.GetAndRecord(ctx, e1.GetName())
 	if err != nil {
 		t.Errorf("Failed to get an entry: %s: %v", e1.GetName(), err)
 	}
 
-	g1, err := d.Get(e1.GetName())
+	g1, err := d.Get(ctx, e1.GetName())
 	if err != nil {
 		t.Errorf("Failed to get an entry: %s: %v", e1.GetName(), err)
 	}
