@@ -1,30 +1,34 @@
-# Use the official Golang image to create a build artifact.
-# This is based on Debian and sets the GOPATH to /go.
-# https://hub.docker.com/_/golang
-FROM golang:1.13 as builder
+# syntax=docker/dockerfile:1
 
-# Create and change to the app directory.
-WORKDIR /app
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
 
-# Retrieve application dependencies.
-# This allows the container build to reuse cached dependencies.
-COPY go.* ./
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
 RUN go mod download
 
-# Copy local code to the container image.
-COPY . ./
+COPY . .
 
-# Build the binary.
-RUN CGO_ENABLED=0 GOOS=linux go build -mod=readonly -v -o server
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w" -o /out/server . \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w" -o /out/kicker ./cmd/cli \
+ && mkdir -p /out/data \
+ && chown 65532:65532 /out/data
 
-# Use the official Alpine image for a lean production container.
-# https://hub.docker.com/_/alpine
-# https://docs.docker.com/develop/develop-images/multistage-build/#use-multi-stage-builds
-FROM alpine:3
-RUN apk add --no-cache ca-certificates
+FROM scratch
 
-# Copy the binary to the production image from the builder stage.
-COPY --from=builder /app/server /server
+COPY --from=builder /out/server /server
+COPY --from=builder /out/kicker /kicker
+COPY --from=builder --chown=65532:65532 /out/data /data
 
-# Run the web service on container startup.
-CMD ["/server","--path","gcp-gokicker","--firestore"]
+USER 65532:65532
+
+EXPOSE 8976
+VOLUME ["/data"]
+
+ENTRYPOINT ["/server"]
+CMD ["--path", "/data/goKicker.db"]

@@ -1,4 +1,4 @@
-// Package database interacts with local database.
+// Package database defines the storage interface for goKicker.
 package database
 
 import (
@@ -12,5 +12,6 @@ type DB interface {
 	GetAndRecord(ctx context.Context, name string) (*pb.Entry, error)
 	List(ctx context.Context, prefix string) ([]*pb.Entry, error)
 	Add(ctx context.Context, e *pb.Entry) (*pb.Entry, error)
+	Delete(ctx context.Context, name string) error
 	Close() error
 }

@@ -1,0 +1,70 @@
+name: Update Dependencies
+
+on:
+  schedule:
+    # Check for dependency updates every Monday at 03:00 UTC.
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+jobs:
+  update-deps:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.DEPS_UPDATE_TOKEN || github.token }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Update Go dependencies
+        run: |
+          go get -u ./...
+          go mod tidy
+
+      - name: Check for changes
+        id: diff
+        run: |
+          if git diff --quiet go.mod go.sum; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify tests with updated dependencies
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          go vet ./...
+          go test -race -v ./...
+
+      - name: Push update branch and open PR
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GITEA_TOKEN: ${{ secrets.DEPS_UPDATE_TOKEN || github.token }}
+          GITEA_SERVER: ${{ github.server_url }}
+          GITEA_REPO: ${{ github.repository }}
+        run: |
+          BRANCH="chore/update-deps"
+          git config user.name "gitea-actions[bot]"
+          git config user.email "actions@git.kucharczyk.im"
+          git checkout -B "$BRANCH"
+          git add go.mod go.sum
+          git commit -m "chore(deps): update Go dependencies"
+          git push --force origin "$BRANCH"
+
+          # Create a pull request if one does not already exist for this branch.
+          EXISTING=$(curl -fsSL \
+            -H "Authorization: token ${GITEA_TOKEN}" \
+            "${GITEA_SERVER}/api/v1/repos/${GITEA_REPO}/pulls?state=open" \
+            | grep -Ec "\"ref\"[[:space:]]*:[[:space:]]*\"${BRANCH}\"" || true)
+
+          if [ "$EXISTING" -eq 0 ]; then
+            curl -fsSL -X POST \
+              -H "Authorization: token ${GITEA_TOKEN}" \
+              -H "Content-Type: application/json" \
+              "${GITEA_SERVER}/api/v1/repos/${GITEA_REPO}/pulls" \
+              -d "{\"title\":\"chore(deps): update Go dependencies\",\"head\":\"${BRANCH}\",\"base\":\"master\",\"body\":\"Automated weekly Go dependency update. All \`go vet\` and \`go test -race\` checks passed.\"}"
+          fi

@@ -1,0 +1,8 @@
+.git
+.gitea
+.gitignore
+*.db
+README.md
+cmd/cli/cli
+proto/Dockerfile
+proto/Makefile
