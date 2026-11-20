@@ -1,3 +1,40 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json"
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "schedule": [
+    "before 5am on monday"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track protoc release version in proto/Dockerfile",
+      "managerFilePatterns": [
+        "/^proto/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG PROTOC_VERSION=(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "protocolbuffers/protobuf",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Group non-major Go module updates together",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "go non-major dependencies"
+    }
+  ]
 }

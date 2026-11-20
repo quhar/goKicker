@@ -83,14 +83,13 @@ To regenerate protobuf/gRPC code (Protobuf Edition 2024) in a container without 
 make -C proto
 ```
 
-## Gitea Actions CI/CD
+## Gitea Actions CI/CD & Renovate
 
 - **`.gitea/workflows/ci.yaml`**: Runs `go vet`, `go test -race ./...` (unit + integration), builds binaries, and pushes `git.kucharczyk.im/kuchar/gokicker:latest` on pushes to `master`, tags (`v*`), and weekly on Mondays.
-- **`.gitea/workflows/update-deps.yaml`**: Runs weekly (`go get -u ./... && go mod tidy`), verifies tests pass, and opens a PR on `chore/update-deps`.
+- **`renovate.json`**: Configures [Renovate](https://docs.renovatebot.com/) to open weekly PRs updating Go modules (running `go mod tidy`), Docker base images, Gitea Actions versions, and `PROTOC_VERSION` in `proto/Dockerfile`.
 
 ### Required Gitea Secrets
 
-Configure these in **User Settings → Actions → Secrets** (to share across repos) or **Repository Settings → Actions → Secrets**:
+Configure in **User Settings → Actions → Secrets** (to share across repos) or **Repository Settings → Actions → Secrets**:
 
 - `CONTAINER_PUSHER`: Personal Access Token with `write:package` permission (for pushing container images to `git.kucharczyk.im`).
-- `DEPS_UPDATE_TOKEN`: Personal Access Token with `write:repository` permission (so PRs created by the weekly dependency-update workflow also trigger CI).

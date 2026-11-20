@@ -6,3 +6,4 @@ README.md
 cmd/cli/cli
 proto/Dockerfile
 proto/Makefile
+renovate.json
