@@ -41,8 +41,8 @@ jobs:
 
       - name: Build binaries
         run: |
-          go build .
-          go build ./cmd/cli
+          go build -o /tmp/server .
+          go build -o /tmp/kicker ./cmd/cli
 
   docker:
     needs: test
