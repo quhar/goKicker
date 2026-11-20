@@ -88,9 +88,9 @@ make -C proto
 - **`.gitea/workflows/ci.yaml`**: Runs `go vet`, `go test -race ./...` (unit + integration), builds binaries, and pushes `git.kucharczyk.im/kuchar/gokicker:latest` on pushes to `master`, tags (`v*`), and weekly on Mondays.
 - **`.gitea/workflows/update-deps.yaml`**: Runs weekly (`go get -u ./... && go mod tidy`), verifies tests pass, and opens a PR on `chore/update-deps`.
 
-### Required Gitea Repository Secrets
+### Required Gitea Secrets
 
-Configure these in **Settings → Actions → Secrets** (or fall back to the default `GITHUB_TOKEN` if your Gitea instance grants it sufficient permissions):
+Configure these in **User Settings → Actions → Secrets** (to share across repos) or **Repository Settings → Actions → Secrets**:
 
-- `REGISTRY_TOKEN`: Personal Access Token with `write:package` permission (for pushing container images to `git.kucharczyk.im`).
+- `CONTAINER_PUSHER`: Personal Access Token with `write:package` permission (for pushing container images to `git.kucharczyk.im`).
 - `DEPS_UPDATE_TOKEN`: Personal Access Token with `write:repository` permission (so PRs created by the weekly dependency-update workflow also trigger CI).
