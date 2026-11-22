@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.26
+FROM golang:1.27
 
 ARG PROTOC_VERSION=36.2
 ARG TARGETARCH=amd64
