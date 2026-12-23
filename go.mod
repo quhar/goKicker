@@ -6,7 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/spf13/cobra v1.10.2
-	go.etcd.io/bbolt v1.5.0
+	go.etcd.io/bbolt v1.5.1
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 )
