@@ -40,7 +40,7 @@ go run ./cmd/cli delete calendar
 ```yaml
 services:
   gokicker:
-    image: git.kucharczyk.im/kuchar/gokicker:latest
+    image: ghcr.io/quhar/gokicker:latest
     container_name: gokicker
     restart: unless-stopped
     volumes:
@@ -83,13 +83,7 @@ To regenerate protobuf/gRPC code (Protobuf Edition 2024) in a container without 
 make -C proto
 ```
 
-## Gitea Actions CI/CD & Renovate
+## GitHub Actions CI/CD & Dependency Updates
 
-- **`.gitea/workflows/ci.yaml`**: Runs `go vet`, `go test -race ./...` (unit + integration), builds binaries, and pushes `git.kucharczyk.im/kuchar/gokicker:latest` on pushes to `master`, tags (`v*`), and weekly on Mondays.
-- **`renovate.json`**: Configures [Renovate](https://docs.renovatebot.com/) to open weekly PRs updating Go modules (running `go mod tidy`), Docker base images, Gitea Actions versions, and `PROTOC_VERSION` in `proto/Dockerfile`.
-
-### Required Gitea Secrets
-
-Configure in **User Settings → Actions → Secrets** (to share across repos) or **Repository Settings → Actions → Secrets**:
-
-- `CONTAINER_PUSHER`: Personal Access Token with `write:package` permission (for pushing container images to `git.kucharczyk.im`).
+- **`.github/workflows/ci.yml`**: Runs `go vet`, `go test -race ./...` (unit + integration), builds binaries, and pushes `ghcr.io/quhar/gokicker:latest` using the built-in `GITHUB_TOKEN` (`packages: write`, zero custom secrets required) on pushes to `master`/`main`, tags (`v*`), and weekly on Mondays at 03:00 UTC.
+- **`.github/dependabot.yml` / `renovate.json`**: Opens weekly Monday PRs updating Go modules, Docker base images, and GitHub Actions versions (`proto/Dockerfile` `PROTOC_VERSION` also tracked when Renovate is enabled).
